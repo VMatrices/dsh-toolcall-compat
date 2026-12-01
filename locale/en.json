@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Tool call compatibility",
+    "description": "Fixes empty justification errors in PowerShell and other built-in DSH tools. In Settings → Tool call compatibility, configure model and provider allowlists with exact IDs or regular expressions. Empty lists match all IDs. Corrected calls use the current session policy. DSH handles validation and approval for wider requests."
+  }
+}

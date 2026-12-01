@@ -1,0 +1,4 @@
+- insert:
+    - id: local-toolcall-compat
+      name: '@local/dsh-toolcall-compat'
+      config: {}
