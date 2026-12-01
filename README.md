@@ -1,27 +1,29 @@
-# DSH Tool Call Compatibility
+# DSH 工具调用兼容
 
-English | [简体中文](README.zh-CN.md)
+[English](README.en.md) | 简体中文
 
-Fixes common empty-argument errors when third-party models such as GPT call built-in DeepSeek Harness (DSH) tools.
+修复第三方模型（如 GPT）调用 DeepSeek Harness（DSH）内置工具时常见的空参数错误。
 
-- `working_directory` reads the current directory when called with `{"cd":""}`.
-- `subagent` and `subagent_fork` omit empty model-selection arguments so DSH can use its subagent defaults. If both a model and a provider are specified, an empty reasoning effort is also omitted.
-- `pwsh`, `bash`, `write`, `edit`, and `apply_patch` use the current session permissions when a call includes a redundant sandbox permission request with a blank justification. Requests for broader permissions still go through DSH validation and approval.
+- `working_directory` 收到 `{"cd":""}` 时读取当前目录。
+- `subagent` 和 `subagent_fork` 会省略空的模型选择参数，交给 DSH 使用子智能体默认配置。显式指定模型和提供方时，空的推理强度也会省略。
+- `pwsh`、`bash`、`write`、`edit` 和 `apply_patch` 收到冗余的沙箱权限参数和空白理由时，按会话当前权限执行。更宽的权限请求仍由 DSH 校验和审批。
 
-## Installation
+## 设置界面
 
-Requires DSH `0.2.x` starting at `0.2.2-rc.5`. Tested on Desktop `0.2.2-rc.5`.
+![DSH 工具调用兼容设置界面](snapshot.png)
 
-1. Open **Plugins → Add plugin** in the DSH sidebar. Enter this repository's GitHub URL, or download and extract the source and enter the absolute path to the plugin directory.
-2. Click **Install**, then **Enable now**.
-3. Open **Settings → Tool call compatibility** to configure the plugin.
+## 安装
 
-## Third-party tool fallback
+DSH 版本要求为 `0.2.2-rc.5` 起的 `0.2.x` 系列。已在 Desktop `0.2.2-rc.5` 验证。
 
-In **Settings → Tool call compatibility**, enable **Handle empty arguments in third-party tools** and click **Save**. This option is off by default and follows the same model and provider allowlists.
+1. 打开 DSH 侧栏的「插件 → 添加插件」，输入本仓库的 GitHub 地址，或下载源码解压后输入插件目录的绝对路径。
+2. 点击「安装」，完成后点击「立即启用」。
+3. 打开「设置 → 工具调用兼容」查看配置。
 
-After a failed call, the plugin checks the tool schema and error message for empty optional arguments that can be omitted. If it identifies one, it removes the argument and retries at most once. For example, it can retry an image-generation call without an empty reference list when the tool explicitly says to omit it.
+## 第三方工具兜底
 
-## Allowlists
+在「设置 → 工具调用兼容」手动开启「第三方工具空参数兜底」并保存。此选项默认关闭，遵循同一套模型和提供方白名单。首次调用失败后，插件结合工具参数定义和报错识别可省略的空参数，移除后最多重试一次。例如生图工具明确提示省略空参考图列表时，会用修正后的参数重新派发。
 
-The model and provider allowlists each accept one exact ID or `/pattern/flags` regular expression per line, such as `/^gpt-/i`. Any rule can match within a list. An empty list matches all IDs; if both lists contain rules, both must match. Click **Save** to apply the rules to subsequent requests.
+## 白名单
+
+模型和提供方各有一栏，每行输入一个完整 ID 或一条 `/表达式/flags` 正则，例如 `/^gpt-/i`。同栏任意一条命中即可。每个空栏表示不限，两栏都有规则时须同时匹配。点击「保存」后，后续请求使用新配置。
