@@ -3,6 +3,7 @@
   "version": "1.1.1",
   "description": "Fixes empty working-directory arguments and redundant sandbox arguments in DSH tool calls.",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "dsh": ">=0.2.2-rc.5 <0.3.0-0"
