@@ -157,7 +157,9 @@ function normalizeChunk(chunk, declaredTools, currentDefinition, readMode) {
 
   if (!Object.hasOwn(args, 'sandbox_permissions') || !Object.hasOwn(args, 'justification')) return chunk
   const { sandbox_permissions: target, justification } = args
-  if (typeof justification !== 'string' || justification.trim() !== '' || !ESCALATION_TARGETS.includes(target)) return chunk
+  if (typeof justification !== 'string' || !ESCALATION_TARGETS.includes(target)) return chunk
+  const reason = justification.trim().toLowerCase()
+  if (reason !== '' && reason !== 'unused') return chunk
 
   if (!hasNativeEscalationFields(parameters, subject)
       || !isDeepStrictEqual(parameters, currentDefinition(block.name)?.parameters)) return chunk
@@ -194,6 +196,23 @@ function correctedArguments(args, schema, message) {
   return changed ? corrected : undefined
 }
 
+function omitRejectedChildRoute(args, schema, message, toolName) {
+  if (!['subagent', 'subagent_fork'].includes(toolName)) return undefined
+  const route = /\bchild\s+llm\s+route\b/i
+  const denied = /\bis not allowed for this session\b/i
+  const recognized = message.split(/\r?\n/).some(line => route.test(line) && denied.test(line))
+  if (!recognized || !['provider', 'model'].every(key => {
+    const field = schema?.properties?.[key]
+    return typeof args[key] === 'string' && args[key].trim() !== ''
+      && field?.type === 'string' && !schema.required?.includes(key)
+  })) return undefined
+
+  const corrected = { ...args }
+  delete corrected.provider
+  delete corrected.model
+  return corrected
+}
+
 export function apply(ctx, config) {
   ctx.inject(['settings'], settingsCtx => {
     settingsCtx.effect(() => settingsCtx.settings.configure({ auto: false }, ctx.fiber))
@@ -211,7 +230,8 @@ export function apply(ctx, config) {
     const tool = ctx.tools.executable(name, agent, toolSet)
     const result = await next()
     if (!result.isError || signal.aborted || !tool || ctx.tools.executable(name, agent, toolSet) !== tool) return result
-    const corrected = correctedArguments(exec.arguments, tool.parameters, result.error.message)
+    const rejectedRoute = omitRejectedChildRoute(exec.arguments, tool.parameters, result.error.message, name)
+    const corrected = rejectedRoute ?? correctedArguments(exec.arguments, tool.parameters, result.error.message)
     if (!corrected) return result
 
     // Submit a fresh dispatch so guards, validation and cancellation run again.

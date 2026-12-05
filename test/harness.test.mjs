@@ -264,6 +264,63 @@ await test('Current DSH Host bundle and native PowerShell dispatch', async t => 
     } finally { for (const dispose of disposers) await dispose() }
   })
 
+  await t.test('third-party fallback removes an explicitly rejected child route and retries once', async () => {
+    const { defineTool } = await load('dsh-tools')
+    const ns = 'local-toolcall-compat'
+    const setFallback = value => ctx.settings.mutate(ns, [{ op: 'set', path: ['thirdPartyFallback'], value }])
+    const agent = makeAgent('read-only')
+    agent.session.append('request/context', { provider: 'gateway', model: 'gateway/GPT-test' })
+    const attempts = []
+    const task = {
+      cwd: '.', description: 'Review timeout UX', name: 'review-timeout-ux', prompt: 'Read-only review.',
+    }
+    let failure = 'service unavailable'
+    const dispose = ctx.tools.register(defineTool({
+      name: 'subagent', description: 'Test child route rejection',
+      parameters: {
+        ...task,
+        provider: { type: 'string', description: 'Child LLM provider id; requires `model`.' },
+        model: { type: 'string', description: 'Model id within that provider; requires `provider`.' },
+        reasoning_effort: { type: 'string', description: 'Reasoning effort id; requires `provider` and `model`.' },
+      },
+      output: { schema: { type: 'string' }, render: () => [] },
+      async execute(args) {
+        attempts.push(args)
+        if (args.provider === 'openai' && args.model === 'gpt-6') throw new Error('child LLM route "openai/gpt-6" is not allowed for this Session')
+        if (failure === 'twice') throw new Error('child LLM route "default/model" is not allowed for this Session')
+        return 'ok'
+      },
+    }))
+    try {
+      await setFallback(false)
+      const disabled = completedCall({ ...task, provider: 'openai', model: 'gpt-6', reasoning_effort: 'low' }, 'subagent')
+      const disabledPrepared = await prepare(agent, [disabled, finish('tool-calls')])
+      assert.equal((await dispatch(agent, disabledPrepared))[0].isError, true)
+      assert.deepEqual(attempts, [{ ...task, provider: 'openai', model: 'gpt-6', reasoning_effort: 'low' }])
+
+      await setFallback(true)
+      const rejected = completedCall({ ...task, provider: 'openai', model: 'gpt-6', reasoning_effort: 'low' }, 'subagent')
+      const prepared = await prepare(agent, [rejected, finish('tool-calls')])
+      assert.equal((await dispatch(agent, prepared))[0].isError, false)
+      assert.deepEqual(attempts.slice(1), [
+        { ...task, provider: 'openai', model: 'gpt-6', reasoning_effort: 'low' },
+        { ...task, reasoning_effort: 'low' },
+      ])
+
+      failure = 'twice'
+      const twice = completedCall({ ...task, provider: 'default', model: 'model', reasoning_effort: 'low' }, 'subagent_fork')
+      const twicePrepared = await prepare(agent, [twice, finish('tool-calls')])
+      assert.equal((await dispatch(agent, twicePrepared))[0].isError, true)
+      assert.deepEqual(attempts.slice(3), [
+        { ...task, provider: 'default', model: 'model', reasoning_effort: 'low' },
+        { ...task, reasoning_effort: 'low' },
+      ])
+    } finally {
+      await dispose()
+      await setFallback(false)
+    }
+  })
+
   await t.test('third-party fallback retries a rejected optional empty argument at most once', async () => {
     const { defineTool } = await load('dsh-tools')
     const ns = 'local-toolcall-compat'
@@ -326,6 +383,18 @@ await test('Current DSH Host bundle and native PowerShell dispatch', async t => 
       assert.equal(approvalCalls.length, 0)
     })
   }
+
+  await t.test('edit omits an unused justification only for redundant permissions', async () => {
+    const args = { file_path: 'main.go', old_string: 'old', new_string: 'new', replace_all: false }
+    const call = completedCall({ ...args, justification: 'unused', sandbox_permissions: 'workspace-write' }, 'edit')
+    for (const mode of ['danger-full-access', 'read-only']) {
+      const prepared = await prepare(makeAgent(mode), toolResponse(call))
+      try {
+        const expected = mode === 'danger-full-access' ? completedCall(args, 'edit') : call
+        assert.deepEqual(prepared.assembler.blocks(), [expected.block])
+      } finally { prepared.toolSet.dispose() }
+    }
+  })
 
   await t.test('installed schemas for Bash and file mutation tools are recognized', async () => {
     const agent = makeAgent('workspace-write')

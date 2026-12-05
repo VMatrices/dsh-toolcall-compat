@@ -26,6 +26,8 @@ In **Settings → Tool call compatibility**, enable **Handle empty arguments in 
 
 After a failed call, the plugin checks the tool schema and error message for empty optional arguments that can be omitted. If it identifies one, it removes the argument and retries at most once. For example, it can retry an image-generation call without an empty reference list when the tool explicitly says to omit it.
 
+For `subagent` and `subagent_fork`, if DSH explicitly returns `child LLM route "<provider>/<model>" is not allowed for this Session`, the plugin removes that call's `provider` and `model`, preserves the prompt, reasoning effort, and other arguments, and retries once with the subagent's default route. This does not change session or global model settings or bypass sandbox approval.
+
 ## Allowlists
 
 The model and provider allowlists each accept one exact ID or `/pattern/flags` regular expression per line, such as `/^gpt-/i`. Any rule can match within a list. An empty list matches all IDs; if both lists contain rules, both must match. Click **Save** to apply the rules to subsequent requests.
